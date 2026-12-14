@@ -1,0 +1,11 @@
+{
+    "display_name": "Chapters",
+    "loading_order": 72,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "local",
+    "version": "1.0.0",
+    "homePage": ""
+}

@@ -1,0 +1,10 @@
+.chapters-dialog { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.chapters-dialog h3 { margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+.chapters-dialog .chp-field { display: flex; flex-direction: column; gap: 4px; }
+.chapters-dialog .chp-field > span { font-size: 0.9em; opacity: 0.85; }
+.chapters-dialog .chp-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+.chapters-dialog .chp-row input { width: 5em; }
+.chapters-dialog .chp-what { margin: 0; font-size: 0.85em; opacity: 0.7; }
+.chapters-dialog .chp-more summary { cursor: pointer; opacity: 0.85; margin-bottom: 6px; }
+.chapters-dialog .chp-more { display: flex; flex-direction: column; gap: 8px; }
+.chapters-dialog .chp-more[open] > *:not(summary) { margin-top: 8px; }
