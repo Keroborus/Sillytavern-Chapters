@@ -58,19 +58,21 @@ const DROP = new Set(['integrity', 'chat_id_hash', 'tainted', 'timedWorldInfo', 
  * Everything is carried (Author's Note, persona, chat variables, Data Bank files, other extensions' settings)
  * except per-file bookkeeping. State that counts messages is moved to the new chat's numbering.
  * @param {object} old  the old chat's chat_metadata
- * @param {object} o    { book, integrity, offset, count, oldHighest, from, chapter }
+ * @param {object} o    { book, integrity, offset, count, oldHighest, from, chapter, skip }
+ *   skip: metadata keys of extensions that are switched off; they aren't carried
  *   offset: index of the first copied message in the new chat; count: copied messages; from: their first index in the old chat
  */
 export function carryMetadata(old, o) {
     const meta = {};
-    for (const [k, v] of Object.entries(old || {})) if (!DROP.has(k)) meta[k] = structuredClone(v);
+    const skip = new Set(o.skip || []); // state of extensions that are off: it stays in the old chapter
+    for (const [k, v] of Object.entries(old || {})) if (!DROP.has(k) && !skip.has(k)) meta[k] = structuredClone(v);
     const last = o.offset + o.count - 1; // index of the newest message in the new chat
 
     meta.integrity = o.integrity;
     if (o.book) meta.world_info = o.book;
     meta.chapters = o.chapter;
     // Summaryception starts clean: the recap in the lorebook stands in for its summaries.
-    meta.summaryception = { layers: [], summarizedUpTo: -1, ghostedIndices: [] };
+    if (!skip.has('summaryception')) meta.summaryception = { layers: [], summarizedUpTo: -1, ghostedIndices: [] };
 
     if (meta.smartMemory && typeof meta.smartMemory === 'object') {
         const s = meta.smartMemory;
@@ -129,6 +131,25 @@ export function transcript(chat, from, max) {
     return out.join('\n\n');
 }
 
+const SHAPE_FULL = (x) => `Write it in this shape, in past tense, plain prose and short bullet points, at most ${x.words} words:
+
+## Previously: ${x.title}
+**Where things stand:** the in-story date and time, where everyone is, and what is happening in the last moments of the chapter, ending on the exact beat the chat stops on.
+**The story so far:** the key events in order, with in-story dates where known. Keep the turning points; drop small talk.
+**Between the characters:** how each important relationship stands now, including anything unsaid.
+**Who knows what:** secrets, cover stories, and who knows or doesn't know them.
+**Open threads:** plans, promises, deadlines, upcoming events and unresolved questions, with dates where known.
+`;
+
+// Chronicle already gives the story model relationships, secrets, promises, threads and the timeline every turn,
+// so with it the recap only does what Chronicle doesn't: the chapter's arc as one story, and the exact moment it stops.
+const SHAPE_WITH_CHRONICLE = (x) => `The story model also gets a separate story memory every turn with the relationships, secrets, promises, open threads and timeline, so leave those out unless one is needed to make sense of the story. Write it in this shape, in past tense, plain prose, at most ${Math.min(x.words, 500)} words:
+
+## Previously: ${x.title}
+**Where things stand:** the in-story date and time, where everyone is, and what is happening in the last moments of the chapter, ending on the exact beat the chat stops on.
+**The story so far:** the whole story up to now as one connected arc, in order, folding in what the earlier recap covers: how it started, the turning points and how they led to where things stand now. Keep it to the big picture; no play-by-play.
+`;
+
 /** The prompt for the recap. */
 export function recapRequest(x) {
     const parts = [];
@@ -154,15 +175,7 @@ export function recapRequest(x) {
 
 Use only what the material says. Don't invent, don't soften, don't judge. Prefer the word-for-word chat over the summaries when they disagree; prefer later material over earlier.
 
-Write it in this shape, in past tense, plain prose and short bullet points, at most ${x.words} words:
-
-## Previously: ${x.title}
-**Where things stand:** the in-story date and time, where everyone is, and what is happening in the last moments of the chapter, ending on the exact beat the chat stops on.
-**The story so far:** the key events in order, with in-story dates where known. Keep the turning points; drop small talk.
-**Between the characters:** how each important relationship stands now, including anything unsaid.
-**Who knows what:** secrets, cover stories, and who knows or doesn't know them.
-**Open threads:** plans, promises, deadlines, upcoming events and unresolved questions, with dates where known.
-
+${x.chronicle ? SHAPE_WITH_CHRONICLE(x) : SHAPE_FULL(x)}
 Don't write style or roleplay instructions, and don't address the reader.`;
     return [
         { role: 'system', content: system },

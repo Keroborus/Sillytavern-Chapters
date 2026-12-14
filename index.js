@@ -13,6 +13,7 @@
 import { chat, chat_metadata, characters, this_chid, getCurrentChatId, getRequestHeaders, getPastCharacterChats, openCharacterChat, renameChat, saveChatConditional, addOneMessage } from '../../../../script.js';
 import { createWorldInfoEntry } from '../../../world-info.js';
 import { getMessageTimeStamp } from '../../../RossAscends-mods.js';
+import { extensionNames } from '../../../extensions.js';
 import * as C from './core.js';
 
 const ID = 'chapters';
@@ -28,7 +29,23 @@ function cfg() {
     return es[ID];
 }
 const save = () => ctx().saveSettingsDebounced();
-const hasMemoryBooks = () => !!ctx().SlashCommandParser?.commands?.['stmb-catchup'];
+/** Installed and switched on (by its folder in third-party). */
+const running = (folder) => {
+    const name = `third-party/${folder}`;
+    return extensionNames.includes(name) && !(ctx().extensionSettings.disabledExtensions || []).includes(name);
+};
+const hasMemoryBooks = () => running('SillyTavern-MemoryBooks') && !!ctx().SlashCommandParser?.commands?.['stmb-catchup'];
+/** Chronicle is on and keeping memory in this chat. */
+const chronicleHere = () => { try { return !!globalThis.Chronicle?.state?.(); } catch { return false; } };
+/** Chat metadata of memory extensions that are switched off: not read for the recap, not carried into the new chapter. */
+function offKeys() {
+    const off = [];
+    if (!running('Extension-Summaryception')) off.push('summaryception');
+    if (!running('Smart-Memory')) off.push('smartMemory');
+    if (!running('Sillytavern-Living-World')) off.push('livingWorld');
+    if (!running('SillyTavern-MemoryBooks')) off.push('STMemoryBooks');
+    return off;
+}
 const profiles = () => ctx().extensionSettings.connectionManager?.profiles || [];
 
 // ------------------------------------------------------------- the milestone lorebook
@@ -129,14 +146,16 @@ async function writeRecapText(book, n, title) {
     const c = ctx(), s = cfg();
     const data = await c.loadWorldInfo(book);
     const prev = currentRecap(data);
+    const off = offKeys();
     const msgs = C.recapRequest({
         user: c.name1, char: c.name2, title, words: s.words,
         prevRecap: prev ? String(prev.content).replace(/^\[[^\]]*\]\s*/, '') : '',
-        summaryception: chat_metadata.summaryception,
-        smartMemory: chat_metadata.smartMemory,
+        // only from extensions that are on: older chapters still hold state from ones switched off since
+        summaryception: off.includes('summaryception') ? null : chat_metadata.summaryception,
+        smartMemory: off.includes('smartMemory') ? null : chat_metadata.smartMemory,
         milestones: globalThis.Chronicle?.timelineActive?.() ? '' : String(milestoneEntry(data)?.content || '').replace(/^\[[^\]]*\]\s*/, ''),
-        chronicle: globalThis.Chronicle?.recapMaterial?.() || '', // Chronicle's memory, threads, timeline and scenes
-        memoryTitles: entries(data).filter(isMemory).map((e) => e.comment),
+        chronicle: chronicleHere() ? (globalThis.Chronicle.recapMaterial?.() || '') : '', // Chronicle's memory, threads, timeline and scenes
+        memoryTitles: off.includes('STMemoryBooks') ? [] : entries(data).filter(isMemory).map((e) => e.comment),
         tracker: C.lastTracker(chat),
         transcript: C.transcript(chat, 0, 45000),
     });
@@ -220,7 +239,7 @@ async function nextChapter(opts) {
     step('Starting the next chapter…');
     const intro = note(`**${opts.newName}** continues from **${finished}**. The recap is the "Chapter ${n} recap" entry in the **${book}** lorebook.`);
     const meta = C.carryMetadata(oldMeta, {
-        book, integrity: c.uuidv4(), offset: 1, count: msgs.length, from, oldHighest,
+        book, integrity: c.uuidv4(), offset: 1, count: msgs.length, from, oldHighest, skip: offKeys(),
         chapter: { n: n + 1, title: opts.newName, prev: finished },
     });
     await writeChatFile(opts.newName, meta, [intro, ...msgs]);
